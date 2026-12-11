@@ -63,7 +63,17 @@ jobs:
           git remote add upstream "$UPSTREAM_URL" >/dev/null
           git fetch -q --force --tags upstream
           UP_OWNER="${UPSTREAM_URL#https://github.com/}"; UP_OWNER="${UP_OWNER%.git}"
+          MODE="${UPSTREAM_MODE:-release}"
           TAG="$IN_TAG"
+          if [ -z "$TAG" ] && [ "$MODE" = "branch" ]; then
+            # no-release upstream: track its default branch; skip if fork already contains it
+            if git merge-base --is-ancestor "upstream/$UPSTREAM_BRANCH" "origin/$DEF" 2>/dev/null; then
+              echo "::notice::Fork already contains upstream/$UPSTREAM_BRANCH - nothing to sync"
+              echo "STATE=uptodate" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            TAG="upstream-$(date -u +%Y%m%d)-$(git rev-parse --short "upstream/$UPSTREAM_BRANCH")"
+          fi
           if [ -z "$TAG" ]; then
             TAG=$(gh api "repos/$UP_OWNER/releases/latest" --jq '.tag_name // empty' 2>/dev/null || true)
             case "$TAG" in *\{*) TAG="";; esac
@@ -87,12 +97,16 @@ jobs:
             if [ "$IN_DRY" != "true" ]; then echo "PUBLISH=true" >> "$GITHUB_OUTPUT"; fi
             exit 0
           fi
-          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+          if [ "$MODE" != "branch" ] && ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             echo "::error::tag $TAG not found in $UPSTREAM_URL"
             echo "STATE=bad-tag" >> "$GITHUB_OUTPUT"
             exit 1
           fi
-          git checkout -q -B "sync/$TAG" "refs/tags/$TAG"
+          if [ "$MODE" = "branch" ]; then
+            git checkout -q -B "sync/$TAG" "upstream/$UPSTREAM_BRANCH"
+          else
+            git checkout -q -B "sync/$TAG" "refs/tags/$TAG"
+          fi
           PICKS=$(git rev-list --reverse --no-merges "origin/$DEF" --not --remotes=upstream)
           NP=$(echo "$PICKS" | grep -c . || true)
           echo "Replaying $NP fork patch commit(s) onto $TAG"
