@@ -102,7 +102,7 @@ jobs:
               FC=$(git diff --name-only --diff-filter=U | tr "\n" ",")
               FC="${FC%,}"
               git cherry-pick --abort
-              gh label create upstream-sync-conflict --color ffffff --force >/dev/null 2>&1 || true
+              gh label create upstream-sync-conflict --color ffffff --force -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
               TITLE="Upstream sync conflict: $TAG"
               BODY="Automatic sync of upstream release \`$TAG\` onto this fork hit a cherry-pick conflict.
 
@@ -119,8 +119,8 @@ jobs:
               \`\`\`
 
               Resolve on a branch (e.g. \`sync/$TAG-resolved\`), then run the \"Upstream release sync\" workflow with \`use_branch\` set to it."
-              EX=$(gh issue list -s open --label upstream-sync-conflict --search "$TITLE in:title" --json number --jq ".[0].number // \"\"" 2>/dev/null || echo "")
-              if [ -n "$EX" ]; then gh issue comment "$EX" -b "$BODY" >/dev/null 2>&1 || true; else gh issue create -t "$TITLE" -b "$BODY" -l upstream-sync-conflict >/dev/null 2>&1 || gh issue create -t "$TITLE" -b "$BODY" >/dev/null 2>&1 || echo "::warning::could not file sync issue (Issues disabled?)"; fi
+              EX=$(gh issue list -R "$GITHUB_REPOSITORY" -s open --label upstream-sync-conflict --search "$TITLE in:title" --json number --jq ".[0].number // \"\"" 2>/dev/null || echo "")
+              if [ -n "$EX" ]; then gh issue comment "$EX" -b "$BODY" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true; else gh issue create -R "$GITHUB_REPOSITORY" -t "$TITLE" -b "$BODY" -l upstream-sync-conflict >/dev/null 2>&1 || gh issue create -R "$GITHUB_REPOSITORY" -t "$TITLE" -b "$BODY" >/dev/null 2>&1 || echo "::warning::could not file sync issue"; fi
               echo "STATE=conflict" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -184,9 +184,9 @@ jobs:
           shopt -s nullglob
           ASSETS=(release-assets/*)
           if [ "${#ASSETS[@]}" -gt 0 ]; then
-            gh release create "$TAG" --target "$HEAD_SHA" --title "Upstream $TAG + fork patches" --notes-file /tmp/release-notes.md "${ASSETS[@]}"
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$HEAD_SHA" --title "Upstream $TAG + fork patches" --notes-file /tmp/release-notes.md "${ASSETS[@]}"
           else
-            gh release create "$TAG" --target "$HEAD_SHA" --title "Upstream $TAG + fork patches" --notes-file /tmp/release-notes.md
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$HEAD_SHA" --title "Upstream $TAG + fork patches" --notes-file /tmp/release-notes.md
           fi
           if [ "$HEAD_SHA" != "$OLD" ]; then
             git push -q -f --force-with-lease="refs/heads/$DEF:$OLD" origin "HEAD:refs/heads/$DEF"
@@ -199,14 +199,14 @@ jobs:
           RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           set -uo pipefail
-          gh label create upstream-sync-build-failure --color ffffff --force >/dev/null 2>&1 || true
+          gh label create upstream-sync-build-failure --color ffffff --force -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
           BODY="The upstream sync build/test gate failed for \`$TITLE\`.
 
           Run: $RUN_URL
 
           Diagnose on the sync branch (\`sync/${{ steps.sync.outputs.TAG }}\` or the branch used by the run), push a fix as \`<branch>-resolved\`, and re-dispatch this workflow with \`use_branch\` set."
-          EX=$(gh issue list -s open --label upstream-sync-build-failure --search "$TITLE in:title" --json number --jq ".[0].number // \"\"" 2>/dev/null || echo "")
-          if [ -n "$EX" ]; then gh issue comment "$EX" -b "$BODY" >/dev/null 2>&1 || true; else gh issue create -t "$TITLE" -b "$BODY" -l upstream-sync-build-failure >/dev/null 2>&1 || gh issue create -t "$TITLE" -b "$BODY" >/dev/null 2>&1 || echo "::warning::could not file issue (Issues disabled?)"; fi
+          EX=$(gh issue list -R "$GITHUB_REPOSITORY" -s open --label upstream-sync-build-failure --search "$TITLE in:title" --json number --jq ".[0].number // \"\"" 2>/dev/null || echo "")
+          if [ -n "$EX" ]; then gh issue comment "$EX" -b "$BODY" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true; else gh issue create -R "$GITHUB_REPOSITORY" -t "$TITLE" -b "$BODY" -l upstream-sync-build-failure >/dev/null 2>&1 || gh issue create -R "$GITHUB_REPOSITORY" -t "$TITLE" -b "$BODY" >/dev/null 2>&1 || echo "::warning::could not file issue"; fi
 
       - name: Report sync failure
         if: failure() && steps.sync.outcome == 'failure'
@@ -215,9 +215,10 @@ jobs:
           RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           set -uo pipefail
-          gh label create upstream-sync-build-failure --color ffffff --force >/dev/null 2>&1 || true
+          gh label create upstream-sync-build-failure --color ffffff --force -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
           BODY="The upstream sync could not run for \`$TITLE\` (see the Sync step log).
 
           Run: $RUN_URL"
-          EX=$(gh issue list -s open --label upstream-sync-build-failure --search "$TITLE in:title" --json number --jq ".[0].number // \"\"" 2>/dev/null || echo "")
-          if [ -n "$EX" ]; then gh issue comment "$EX" -b "$BODY" >/dev/null 2>&1 || true; else gh issue create -t "$TITLE" -b "$BODY" -l upstream-sync-build-failure >/dev/null 2>&1 || gh issue create -t "$TITLE" -b "$BODY" >/dev/null 2>&1 || echo "::warning::could not file issue (Issues disabled?)"; fi
+          EX=$(gh issue list -R "$GITHUB_REPOSITORY" -s open --label upstream-sync-build-failure --search "$TITLE in:title" --json number --jq ".[0].number // \"\"" 2>/dev/null || echo "")
+          if [ -n "$EX" ]; then gh issue comment "$EX" -b "$BODY" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true; else gh issue create -R "$GITHUB_REPOSITORY" -t "$TITLE" -b "$BODY" -l upstream-sync-build-failure >/dev/null 2>&1 || gh issue create -R "$GITHUB_REPOSITORY" -t "$TITLE" -b "$BODY" >/dev/null 2>&1 || echo "::warning::could not file issue"; fi
+
